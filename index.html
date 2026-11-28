@@ -173,7 +173,8 @@ button:focus-visible { outline: 3px solid var(--lemon); outline-offset: 2px; }
 .piece i { position: absolute; right: 2%; bottom: 2%; font: 800 max(8px, calc(var(--c, 30px) * .26)) var(--body); font-style: normal; background: rgba(0,0,0,.55); border-radius: 5px; padding: 0 3px; line-height: 1.3; }
 .piece.t3 i, .piece.t5 i, .piece.t6 i { right: 24%; bottom: 10%; }
 .piece.ghost { position: fixed; z-index: 9; pointer-events: none; inset: auto; width: 56px; height: 56px; opacity: .9; }
-.lhshelf { display: flex; gap: 6px; }
+.lhshelf { display: flex; gap: 4px 6px; flex-wrap: wrap; }
+.lhshelf .freechest { flex-basis: 100%; font-size: 11px; color: var(--mute); text-align: center; line-height: 1.2; }
 .lhshelf .boost { font-size: 13px; padding: 7px 4px; flex-direction: column; gap: 2px; }
 .lhshelf .boost small { font-weight: 500; font-size: 11px; opacity: .85; }
 .lhbar { display: flex; gap: 8px; height: 62px; align-items: stretch; }
@@ -326,7 +327,7 @@ button:focus-visible { outline: 3px solid var(--lemon); outline-offset: 2px; }
 </style>
 </head>
 <body>
-<script>window.VR_UPDATE={id:"U20261016-1305",date:"2026-10-16 13:05 UTC"};</script>
+<script>window.VR_UPDATE={id:"U20261128-1911",date:"2026-11-28 19:11 UTC"};</script>
 
 
 <div id="app">
@@ -791,7 +792,7 @@ function buildLevel(n, fails, tight) {
 }
 
 // ---------- persistence ----------
-const BUILD = 'VR1.053.10.16.26.0905';
+const BUILD = 'VR1.054.11.28.26.1411';
 const KEY = 'jellyblasters.v1'; // kept so earlier progress carries over
 let save = { level: 1, fails: {}, muted: false, music: true, vibe: true, seenHelp: false, seen: {}, clock: null, saga: null };
 try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.level) save = Object.assign(save, s); } catch (e) {}
@@ -837,9 +838,9 @@ function chapTasks(k) { // what opens chapter k; every count is a counter the ga
   return T;
 }
 const chapDone = k => chapTasks(k).every(t => t.have >= t.need);
-const raidOpen = n => chapOf(n) <= SAGA.chapter;
+const raidOpen = n => true; // every game stands alone now (user 2026-11-28): no raid waits on the Longhouse or the Harbor
 function unlockChapter() {
-  const k = SAGA.chapter + 1; if (!chapDone(k)) return;
+  const k = SAGA.chapter + 1;
   SAGA.chapter = k; STATS.chapters++; giveChest('silver'); giveSilver(rs(50 * k));
   sfx('win'); buzz(); persist(); showCard('story', { k });
 }
@@ -932,7 +933,6 @@ function showHome() {
 function playHome() {
   $('home').hidden = true;
   if (S && S.mode === 'home' && S.launched && S.n === save.level) { S.mode = S.homeResume || 'play'; S.resumeMode = null; hud(); }
-  else if (!raidOpen(save.level)) { $('home').hidden = false; showCard('chapter'); }
   else startLevel(save.level);
 }
 const byId = id => document.getElementById(id); // wired before the $ helper below is defined
@@ -946,7 +946,7 @@ byId('hRaids').onclick = () => showCard('levels');
 byId('hSet').onclick = () => showCard('settings');
 
 function startLevel(n) {
-  if (!raidOpen(n)) { showHome(); showCard('chapter'); return; } // the jarl's tasks come first
+  if (chapOf(n) > (SAGA.chapter || 1)) SAGA.chapter = chapOf(n); // an old save waiting on the jarl's tasks just goes on
   $('home').hidden = true;
   const L = buildLevel(n, save.fails[n] || 0, sixthSail());
   let total = 0; L.grid.forEach(r => r.forEach(c => { if (c) total++; }));
@@ -1237,7 +1237,7 @@ function win() {
   if (S.dockSails >= 5) STATS.fullHold++;
   if (!S.dockSails) STATS.straight++;
   if (S.pairs >= 3) STATS.lashedWins++;
-  if (n % 10 === 0 && n < MAX_LEVEL && SAGA.chapter === chapOf(n)) R.chapter = chapOf(n) + 1; // the chapter is won; the jarl's next tasks open
+  if (n % 10 === 0 && n < MAX_LEVEL && SAGA.chapter === chapOf(n)) { R.chapter = chapOf(n) + 1; SAGA.chapter = R.chapter; STATS.chapters++; giveChest('silver'); giveSilver(rs(50 * R.chapter)); } // the chapter is won and the next opens at once
   // streaks count first tries only; a horn is banked every ten straight wins
   if (first) { SAGA.streak++; SAGA.sinceHorn++; STATS.best = Math.max(STATS.best, SAGA.streak); R.streak = SAGA.streak;
     if (SAGA.sinceHorn >= hornEvery()) { SAGA.sinceHorn = 0; if (SAGA.horns < HORN_MAX) { SAGA.horns++; STATS.hornsEarned++; R.horn = true; } }
@@ -1640,7 +1640,7 @@ function rewardHtml(R) {
   const l = [`+${R.silver} silver, +1 ${CHEST_NAME[R.chest]}${R.swift ? ' \u00b7 <span class="new">\u2605 under par</span>' : ''}${R.ownBest ? ' \u00b7 <span class="new">own best</span>' : ''}`];
   if (R.token) l.push('<span class="new">Dock token from the Great Hall</span>');
   if (R.gold) l.push('<span class="new">Gold chest from the Brewhouse</span>');
-  if (R.chapter) l.push(`<span class="new">Chapter ${R.chapter - 1} complete!</span> The jarl has tasks before ${chapName(R.chapter)} opens.`);
+  if (R.chapter) l.push(`<span class="new">Chapter ${R.chapter - 1} complete!</span> ${chapName(R.chapter)} opens, with a silver chest and ${rs(50 * R.chapter)} silver.`);
   if (R.streak) l.push(`Streak: ${R.streak} in a row${R.sixth ? ' \u00b7 <span class="new">Sixth Sail hoisted: 6 ships may sail</span>' : ''}${R.horn ? ' \u00b7 <span class="new">Mead Horn earned</span>' : ''}`);
   R.ach.forEach(x => l.push(`<span class="new">${x.a.sym} ${x.a.name} ${TIER_NAME[x.tier - 1]}</span> \u00b7 ${x.chest ? CHEST_NAME[x.chest] : x.silver + ' silver'}`));
   return `<div class="reward">${l.map(x => `<div class="rw">${x}</div>`).join('')}</div>`;
@@ -1732,7 +1732,7 @@ function showCard(kind, extra) {
   } else if (kind === 'rune') {
     html = `<h2>Raise a runestone</h2><ul>
       <li><span>+</span><div><b>Forever:</b> a quarter more silver from raids, the harbor, taps and deliveries. Now x${runeMult().toFixed(2)}, after this x${(runeMult() + .25).toFixed(2)}.</div></li>
-      <li><span>!</span><div><b>Starts over:</b> the longhouse board and halls (and their perks), every harbor building, the barrel, and your silver.</div></li>
+      <li><span>!</span><div><b>Starts over:</b> the longhouse board and halls (and their perks). The harbor, the mine and your silver are not touched.</div></li>
       <li><span>=</span><div><b>Stays:</b> chests, dock tokens, Mead Horns, boons, achievements, stats and your raids.</div></li></ul>
       <button class="cta" id="runeGo">Raise runestone ${SAGA.runes + 1}</button><button class="link" id="runeNo">Not yet</button>`;
     setTimeout(() => { $('runeGo').onclick = raiseRune; $('runeNo').onclick = () => { $('ov').hidden = true; }; });
@@ -1915,6 +1915,14 @@ function buyToken() {
   toast(`A token for ${c} silver. ${!$('lh').hidden ? 'Tap an empty cell to place it.' : 'It waits in the Longhouse.'}`);
 }
 const chestCount = () => Object.values(SAGA.chests).reduce((a, b) => a + b, 0);
+const FREE_CHEST_MS = 10 * 60e3, FREE_CHEST_MAX = 3;
+function freeChests() { // a wood chest every ten minutes while the shelf holds fewer than three, counted from the last one
+  const now = Date.now(); if (!SAGA.freeAt) SAGA.freeAt = now;
+  let n = 0; while (now - SAGA.freeAt >= FREE_CHEST_MS && (SAGA.chests.wood || 0) < FREE_CHEST_MAX) { SAGA.chests.wood = (SAGA.chests.wood || 0) + 1; SAGA.freeAt += FREE_CHEST_MS; n++; }
+  if ((SAGA.chests.wood || 0) >= FREE_CHEST_MAX) SAGA.freeAt = now; // the clock waits while the shelf is full
+  if (n) persist(); return n;
+}
+const freeLeft = () => (SAGA.chests.wood || 0) >= FREE_CHEST_MAX ? 0 : Math.max(0, FREE_CHEST_MS - (Date.now() - (SAGA.freeAt || Date.now())));
 const pieceName = (ch, t) => LH_CHAINS[ch].tiers[t - 1];
 let lhFrom = null, lhSel = -1, lhDrag = null, lhAnim = {}, lhKind = null; // lhKind: the kind the next token becomes // lhAnim: cell index -> { k: 'pop' | 'merge', d: delay ms } for the next render
 const lhEmpties = () => LH.board.map((p, i) => p ? -1 : i).filter(i => i >= 0);
@@ -1990,20 +1998,18 @@ function tribute(i) { const p = LH.board[i]; if (!p || p.t < 6) return; LH.board
 function sell(i) { const p = LH.board[i]; if (!p) return; const v = rs(SELL[p.t - 1]); LH.board[i] = null; giveSilver(v); lhSel = -1; sfx('pop'); persist(); lhRender(); toast(`${pieceName(p.ch, p.t)} sold for ${v} silver.`); }
 // the prestige: with every hall built and the harbor at level RUNE_HB, raise a runestone. The longhouse and harbor start over, the silver goes with them,
 // and the runestone pays a quarter more silver from everything, forever. Chests, horns, boons, tokens, achievements and stats stay.
-const runeReady = () => LH.hall >= HALLS.length && hbLevel() >= RUNE_HB;
-const runeText = () => `${SAGA.runes ? `${SAGA.runes} raised, silver x${runeMult().toFixed(2)}. ` : ''}Needs every hall built (${Math.min(LH.hall, HALLS.length)}/${HALLS.length}) and harbor level ${RUNE_HB} (${hbLevel()}).`;
+const runeReady = () => LH.hall >= HALLS.length; // the Longhouse's own prestige (2026-11-28): no harbor level needed
+const runeText = () => `${SAGA.runes ? `${SAGA.runes} raised, silver x${runeMult().toFixed(2)}. ` : ''}Needs every hall built (${Math.min(LH.hall, HALLS.length)}/${HALLS.length}).`;
 function raiseRune() {
   if (!runeReady()) return;
   SAGA.runes++; STATS.runes++;
-  LH.board.fill(null); LH.hall = 0; LH.done = {};
-  HB.b = HB.b.map(() => 0); HB.tap = 0; HB.ms = 0; HB.ups = {}; SAGA.bought = {}; HB.last = Date.now(); hbAcc = 0; combo = 0; tapLog = [];
-  SAGA.silver = 0; SAGA.boughtTokens = 0; lhSel = -1;
+  LH.board.fill(null); LH.hall = 0; LH.done = {}; SAGA.boughtTokens = 0; lhSel = -1; // only the Longhouse starts over; the Harbor, the mine and your silver are left alone
   checkAch().forEach(x => toast(`${x.a.sym} ${x.a.name} ${TIER_NAME[x.tier - 1]}`));
   sfx('win'); buzz(); persist(); $('ov').hidden = true; lhRender(); if (hbLive()) hbRender();
   toast(`Runestone ${SAGA.runes} raised! Everything pays x${runeMult().toFixed(2)} silver from now on. The longhouse and harbor start anew.`);
   if (RUNE_BOONS.some(b => !boonOn(b.id))) setTimeout(() => showCard('runePick'), 400);
 }
-const runeRow = () => `<div class="hbrow"><div class="ic">\u16B1</div><div class="txt"><b>Runestone${SAGA.runes ? ` <span style="color:var(--mute);font-weight:500">${SAGA.runes} raised</span>` : ''}</b><small>${runeReady() ? 'Ready! Start the longhouse and harbor over and earn a quarter more silver from everything, forever' : runeText()}</small></div><button class="boost" id="runeBtn" ${runeReady() ? '' : 'disabled'}>Raise<small>${runeReady() ? 'prestige' : 'not yet'}</small></button></div>`;
+const runeRow = () => `<div class="hbrow"><div class="ic">\u16B1</div><div class="txt"><b>Runestone${SAGA.runes ? ` <span style="color:var(--mute);font-weight:500">${SAGA.runes} raised</span>` : ''}</b><small>${runeReady() ? 'Ready! Start the longhouse over and earn a quarter more silver from everything, forever' : runeText()}</small></div><button class="boost" id="runeBtn" ${runeReady() ? '' : 'disabled'}>Raise<small>${runeReady() ? 'prestige' : 'not yet'}</small></button></div>`;
 const runeChip = el => { el.hidden = !SAGA.runes; el.textContent = `\u16B1 ${SAGA.runes} · silver x${runeMult().toFixed(2)}`; };
 // every piece has its own drawing (user ask 2026-10-15); the numeral in the corner still says the tier
 const PIECE_ART = (() => {
@@ -2047,6 +2053,7 @@ const PIECE_ART = (() => {
 const pieceArt = (ch, t) => `<svg viewBox="0 0 32 32" aria-hidden="true">${PIECE_ART[ch][Math.min(5, t - 1)]}</svg>`;
 function pieceEl(p) { const el = document.createElement('div'); el.className = `piece t${p.t}`; el.style.background = LH_CHAINS[p.ch].color; el.innerHTML = `${pieceArt(p.ch, p.t)}<i>${TIER_NAME[p.t - 1]}</i>`; el.title = pieceName(p.ch, p.t); return el; }
 function lhRender() {
+  freeChests();
   $('lhSilver').textContent = `${SAGA.silver} silver`;
   const tk = $('lhTokens'); tk.hidden = !LH.tokens; tk.textContent = `${LH.tokens} dock token${LH.tokens === 1 ? '' : 's'}`;
   const pc = $('lhPieces'); pc.hidden = !LH.pending.length; pc.textContent = `${LH.pending.length} token${LH.pending.length === 1 ? '' : 's'} to place`;
@@ -2064,7 +2071,7 @@ function lhRender() {
   const dropOn = LH.pending.length > 0;
   LH.board.forEach((p, i) => { const c = grid.children[i]; c.classList.toggle('drop', !p && dropOn); c.innerHTML = ''; if (p && !(lhDrag && lhDrag.i === i)) { const el = pieceEl(p); if (i === lhSel) el.classList.add('sel'); if (wanted(p)) el.classList.add('want'); else if (p.t >= 6) el.classList.add('top'); const an = lhAnim[i]; if (an) { el.classList.add(an.k); el.style.animationDelay = an.d + 'ms'; } c.appendChild(el); } }); lhAnim = {};
   // chests on the shelf
-  $('lhShelf').innerHTML = Object.keys(CHEST_NAME).map(k => `<button class="boost" data-chest="${k}" ${SAGA.chests[k] ? '' : 'disabled'}>${CHEST_NAME[k].split(' ')[0][0].toUpperCase() + CHEST_NAME[k].split(' ')[0].slice(1)} <b>${SAGA.chests[k] || 0}</b><small>${tokRange(k)}</small></button>`).join('');
+  const fl = freeLeft(); $('lhShelf').innerHTML = `<div class="freechest">${fl ? `Free wood chest in ${Math.ceil(fl / 60e3)} min` : 'Free wood chests: shelf full'}</div>` + Object.keys(CHEST_NAME).map(k => `<button class="boost" data-chest="${k}" ${SAGA.chests[k] ? '' : 'disabled'}>${CHEST_NAME[k].split(' ')[0][0].toUpperCase() + CHEST_NAME[k].split(' ')[0].slice(1)} <b>${SAGA.chests[k] || 0}</b><small>${tokRange(k)}</small></button>`).join('');
   $('lhShelf').querySelectorAll('[data-chest]').forEach(b => b.onclick = () => openChest(b.dataset.chest));
   // the action bar
   const p = lhSel >= 0 ? LH.board[lhSel] : null, bar = $('lhBar');
